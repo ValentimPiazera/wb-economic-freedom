@@ -2,7 +2,7 @@
 
 World Bank development indicators merged with the Heritage Foundation's Index of Economic Freedom, covering 185 countries from 2001 to 2025. The question behind it is whether economic freedom tracks with higher GDP, and the answer turns out to depend on whether you compare countries against each other or a country against its own past.
 
-Between countries the relationship is strong. Within a country over time it largely disappears. The distance between those two answers is what the analysis spends most of its time on.
+Between countries the relationship is strong. Within a country over time most of it goes, and how much is left is harder to pin down than one number suggests. The distance between those two answers is what the analysis spends most of its time on.
 
 ## What this is
 
@@ -27,6 +27,8 @@ Describing what the two sources say about each other is a claim I can support. P
 `data/reference/world_bank_metadata.csv` holds the World Bank's own definitions of each indicator. Nothing in the pipeline reads it; it is there so the column descriptions below can be checked against the source instead of taken on trust.
 
 **The output:** `data/processed/wb_economic_freedom_merged.csv`, 4,581 country-years × 25 columns, 185 countries, 2001 to 2025.
+
+**Vintage:** the World Bank extract is stamped *Last Updated: 07/01/2026*, and the Heritage Index runs to its 2025 edition. Figures for 2025 are provisional, and a later Index edition exists that this table does not carry. Every number below is as of that extract.
 
 ## What Each Column Means
 
@@ -115,13 +117,19 @@ The year alignment is the subtle one. The Heritage Index published for year *N* 
 
 The full write-up, with the charts, is Part V of [`notebooks/II-analysis.ipynb`](notebooks/II-analysis.ipynb).
 
-Across countries, the Overall Score correlates 0.71 with log GDP per capita, and 0.79 in the 2025 snapshot. Removing each country's own average and each year's global average brings that down to 0.24, and against life expectancy to 0.03. The data therefore says a good deal about which countries are rich and free at the same time, and very little about what happens to a country that becomes freer.
+Across countries, the Overall Score correlates 0.71 with log GDP per capita, and 0.79 in the 2025 snapshot. Removing each country's own average and each year's global average brings that down to 0.24, and against life expectancy to 0.03. The data therefore says a good deal about which countries are rich and free at the same time, and much less about what happens to a country that becomes freer.
+
+Read that 0.24 as a floor rather than as the answer. The demeaning leaves 9.4% of the score's variance and 2.5% of log GDP's, and measurement error survives it while signal does not. Widening the window from one year to twenty-three raises the slope from −0.0004 to 0.0123, against 0.0421 between countries, so what the data supports is a range: the within-country relationship is somewhere between nothing and roughly a third of the cross-sectional one. Measured against an income index built from real local-currency growth, which carries neither the exchange rate nor dollar inflation, it comes out at 0.29 instead of 0.24, and the two measures agree by the twenty-three-year mark.
 
 The Overall Score is also outperformed by one of its own components. `Government Integrity` alone correlates 0.83 across countries, against 0.71 for the aggregate it feeds into. Part of the reason is that `Government Spending` at −0.45 and `Tax Burden` at −0.20 run the other way, so the headline number averages components of opposite sign, and `Tax Burden` reverses outright between the two levels.
 
+How much of that is about freedom is unclear, and the Index's own construction is why. Heritage scores `Government Spending` and `Tax Burden` from ratios to GDP, and the share of national income passing through the state rises with income almost everywhere that has got rich, so a good part of the negative sign is Wagner's law restated. `Monetary Freedom` has the same problem from another direction: it is computed from inflation, and correlates −0.37 with the World Bank's inflation series here. Parts of the predictor are macroeconomic outcomes, which inflates its apparent relationship with one.
+
 Geography accounts for more than half of the raw spread: 54.8% of the 2025 variance in log GDP per capita sits between continents rather than within them. The relationship still holds inside all six, but the per-continent panels (figures 07 and 08) show what that looks like up close. Every continent has a handful of countries scoring well on both measures, with most of their neighbours a long way behind.
 
-Countries also move slowly. 40% finish 2024 in the quintile they started 2001 in, rising to 67% in the top quintile, and change in score correlates only 0.41 with change in GDP per capita.
+Watch out for one thing in every per-continent figure here, the 54.8% included: they count countries, not people. Weighted by population, North America's median GDP per capita rises from $11,810 to $90,027 and Oceania's from $5,143 to $65,130, because the United States and Australia hold most of their continents' people while Caribbean and Pacific microstates hold most of the country count. Three of the six continents also rest on fewer than twenty countries, which is why the analysis reports an interval beside each one.
+
+Countries also move slowly. 40% finish 2024 in the quintile they started 2001 in, rising to 67% in the top quintile. Change in score correlates 0.41 with change in GDP per capita across that span, and that figure is not a second confirmation of the 0.24. It is the same comparison run over twenty-three years instead of one, and the longer window is the less attenuated of the two.
 
 ## Things I Checked Before Trusting the Data
 
@@ -131,7 +139,7 @@ Five properties of the dataset, measured rather than assumed. Each one fails in 
 2. The mean of the ten surviving freedom components reproduces `Overall Score` with R² = 0.976. The aggregate is very nearly its own arithmetic mean.
 3. Year-on-year autocorrelation runs 0.98 to 0.99, which is why the analysis separates between-country from within-country variation instead of pooling both into a single correlation.
 4. A plain `dropna()` cuts 4,581 rows to 2,385 and silently removes 2001 to 2004 along with all of 2025.
-5. Missingness tracks the outcome. Median GDP per capita is $2,510 among countries missing school enrollment, against $5,801 among those reporting it, and three of the ten lowest-scoring countries in 2025 report no GDP per capita at all. Dropping incomplete rows means dropping poor countries.
+5. Missingness tracks the outcome. Median GDP per capita is $2,510 among countries missing school enrollment, against $5,801 among those reporting it. Six countries carry a 2025 score and no GDP figure at all, averaging 41.0 against a reporting median of 59.9. Which way that bites depends on the statistic: every average here is flattered by their absence, but four of the six sit at the bottom of the scatter and two at the top, the United Arab Emirates and The Bahamas, so for a correlation it shortens the line rather than steepening it.
 
 ### Picking a snapshot year
 
