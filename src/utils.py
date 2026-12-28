@@ -225,6 +225,39 @@ def quantile_transitions(
     )
 
 
+def real_income_index(
+    df,
+    growth_column="GDP growth (annual %)",
+    population_column="Population, total",
+    group="Country Name",
+    year_column="Year",
+):
+    """Constant-price GDP per capita, indexed to each country's first year.
+
+    Built by cumulating real growth in local currency, so it carries
+    neither the exchange rate nor US dollar inflation. That is what a PPP
+    series would be bought for in the time dimension, and the ingredients
+    are already in the table.
+
+    The base year differs by country, so the level means nothing across
+    countries and the movement means what it should within one. This exists
+    for the within comparison, not the between one.
+
+    Returned on the input frame's index, NaN wherever growth is missing, so
+    it can be assigned straight back as a column.
+    """
+    ordered = df.sort_values([group, year_column])
+    usable = ordered[ordered[growth_column].notna()].copy()
+
+    usable["factor"] = 1 + usable[growth_column] / 100
+    real = usable.groupby(group)["factor"].cumprod()
+    population = usable[population_column] / usable.groupby(group)[
+        population_column
+    ].transform("first")
+
+    return log10_column(real / population).reindex(df.index)
+
+
 def weighted_median(values, weights):
     """Median of `values` with each observation counted `weights` times.
 

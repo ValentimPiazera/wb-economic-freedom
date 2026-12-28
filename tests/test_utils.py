@@ -1,5 +1,7 @@
 """Tests for the coverage and panel helpers in `src/utils.py`."""
 
+import math
+
 import pandas as pd
 import pytest
 
@@ -263,6 +265,67 @@ class TestPeriodChange:
     def test_raises_for_a_year_absent_from_the_frame_entirely(self, panel):
         with pytest.raises(ValueError, match="1999"):
             utils.period_change(panel, ["score"], 1999, 2004)
+
+
+class TestRealIncomeIndex:
+    """Real growth carries no exchange rate and no dollar inflation."""
+
+    @pytest.fixture
+    def growing(self):
+        """One country growing 10% a year on a flat population."""
+        return pd.DataFrame(
+            {
+                "Country Name": ["A"] * 4,
+                "Year": [2001, 2002, 2003, 2004],
+                "GDP growth (annual %)": [10.0, 10.0, 10.0, 10.0],
+                "Population, total": [100, 100, 100, 100],
+            }
+        )
+
+    def test_steady_growth_is_a_straight_line_in_logs(self, growing):
+        result = utils.real_income_index(growing)
+
+        steps = result.diff().dropna()
+        assert steps.std() == pytest.approx(0.0, abs=1e-12)
+        assert steps.iloc[0] == pytest.approx(math.log10(1.1))
+
+    def test_population_growth_cancels_output_growth(self, growing):
+        growing["Population, total"] = [100, 110, 121, 133.1]
+
+        result = utils.real_income_index(growing)
+
+        assert result.diff().dropna().abs().max() == pytest.approx(0, abs=1e-9)
+
+    def test_a_country_is_indexed_to_its_own_first_year(self):
+        df = pd.DataFrame(
+            {
+                "Country Name": ["A", "A", "B", "B"],
+                "Year": [2001, 2002, 2001, 2002],
+                "GDP growth (annual %)": [10.0, 10.0, 50.0, 50.0],
+                "Population, total": [100, 100, 100, 100],
+            }
+        )
+
+        result = utils.real_income_index(df)
+
+        # Each country starts at its own first factor, not at a shared one.
+        assert result.iloc[0] == pytest.approx(math.log10(1.1))
+        assert result.iloc[2] == pytest.approx(math.log10(1.5))
+
+    def test_rows_without_growth_come_back_missing(self, growing):
+        growing.loc[2, "GDP growth (annual %)"] = None
+
+        result = utils.real_income_index(growing)
+
+        assert pd.isna(result.loc[2])
+        assert result.notna().sum() == 3
+
+    def test_comes_back_on_the_input_index(self, growing):
+        shuffled = growing.sample(frac=1, random_state=0)
+
+        result = utils.real_income_index(shuffled)
+
+        assert result.index.equals(shuffled.index)
 
 
 class TestWeightedMedian:
