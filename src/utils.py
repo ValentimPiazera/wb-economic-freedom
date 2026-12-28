@@ -13,6 +13,7 @@ them a claim actually rests on.
 """
 
 import math
+from statistics import NormalDist
 
 import pandas as pd
 
@@ -222,6 +223,53 @@ def quantile_transitions(
         pd.qcut(wide[start_year], bands, labels=labels),
         pd.qcut(wide[end_year], bands, labels=labels),
     )
+
+
+def weighted_median(values, weights):
+    """Median of `values` with each observation counted `weights` times.
+
+    A median across countries gives Kiribati and China the same vote. That
+    is the right weighting for a statement about countries and the wrong
+    one for a statement about people, and the two differ by more than
+    twelve-fold in Oceania, so the pair belongs side by side rather than
+    one of them alone.
+    """
+    frame = (
+        pd.DataFrame({"value": values, "weight": weights})
+        .dropna()
+        .sort_values("value")
+    )
+    if frame.empty:
+        return float("nan")
+
+    share = frame["weight"].cumsum() / frame["weight"].sum()
+
+    return frame.loc[share >= 0.5, "value"].iloc[0]
+
+
+def correlation_interval(x, y, confidence=0.95):
+    """Correlation and its confidence interval, through Fisher's z.
+
+    Returned as a triple so a table can carry the interval beside the
+    estimate. Nothing else in this notebook attaches uncertainty to a
+    correlation, which is tolerable at 182 countries and misleading at
+    twelve: South America's six-panel figure looks as precise as Africa's
+    and is not.
+    """
+    pair = pd.DataFrame({"x": x, "y": y}).dropna()
+    r = pair["x"].corr(pair["y"])
+
+    # A correlation of exactly 1 has no interval, and floating point makes
+    # it land a hair under or over, where atanh either explodes or raises.
+    if len(pair) < 4 or pd.isna(r) or abs(r) >= 1 - 1e-12:
+        return r, float("nan"), float("nan")
+
+    spread = NormalDist().inv_cdf(1 - (1 - confidence) / 2) / math.sqrt(
+        len(pair) - 3
+    )
+    centre = math.atanh(r)
+
+    return r, math.tanh(centre - spread), math.tanh(centre + spread)
 
 
 def variance_shares(df, columns, group="Country Name", year_column="Year"):

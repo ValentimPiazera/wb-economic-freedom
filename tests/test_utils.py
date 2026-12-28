@@ -265,6 +265,90 @@ class TestPeriodChange:
             utils.period_change(panel, ["score"], 1999, 2004)
 
 
+class TestWeightedMedian:
+    """Counting countries and counting people are different questions."""
+
+    def test_equal_weights_give_the_ordinary_median(self):
+        values = pd.Series([1.0, 2.0, 3.0, 4.0, 5.0])
+
+        result = utils.weighted_median(values, pd.Series([1] * 5))
+
+        assert result == 3.0
+
+    def test_one_dominant_weight_carries_the_answer(self):
+        values = pd.Series([1.0, 2.0, 100.0])
+        weights = pd.Series([1, 1, 1000])
+
+        assert utils.weighted_median(values, weights) == 100.0
+
+    def test_order_of_the_input_does_not_matter(self):
+        values = pd.Series([100.0, 1.0, 2.0])
+        weights = pd.Series([1000, 1, 1])
+
+        assert utils.weighted_median(values, weights) == 100.0
+
+    def test_ignores_rows_with_a_missing_value_or_weight(self):
+        # 3.0 would carry it on weight alone, but its weight is missing;
+        # 100.0's value is missing. What is left is dominated by 2.0.
+        values = pd.Series([1.0, 2.0, None, 3.0])
+        weights = pd.Series([1, 5, 1, None])
+
+        assert utils.weighted_median(values, weights) == 2.0
+
+    def test_returns_na_when_nothing_is_left(self):
+        empty = pd.Series([], dtype="float64")
+
+        assert pd.isna(utils.weighted_median(empty, empty))
+
+
+class TestCorrelationInterval:
+    """Two decimal places on twelve countries claim precision they lack."""
+
+    @pytest.fixture
+    def noisy(self):
+        """Twenty points on a line, with enough scatter to be uncertain."""
+        values = [float(i) for i in range(20)]
+        jitter = [(-1.0) ** i * 3.0 for i in range(20)]
+        return pd.Series(values), pd.Series(
+            [v + j for v, j in zip(values, jitter, strict=True)]
+        )
+
+    def test_the_estimate_sits_inside_its_own_interval(self, noisy):
+        r, low, high = utils.correlation_interval(*noisy)
+
+        assert low < r < high
+
+    def test_fewer_points_widen_the_interval(self, noisy):
+        x, y = noisy
+        _, wide_low, wide_high = utils.correlation_interval(x[:6], y[:6])
+        _, low, high = utils.correlation_interval(x, y)
+
+        assert (wide_high - wide_low) > (high - low)
+
+    def test_a_lower_confidence_narrows_the_interval(self, noisy):
+        _, low, high = utils.correlation_interval(*noisy, confidence=0.95)
+        _, inner_low, inner_high = utils.correlation_interval(
+            *noisy, confidence=0.80
+        )
+
+        assert (inner_high - inner_low) < (high - low)
+
+    def test_too_few_points_leave_the_interval_undefined(self):
+        x = pd.Series([1.0, 2.0, 3.0])
+
+        r, low, high = utils.correlation_interval(x, x)
+
+        assert pd.isna(low) and pd.isna(high)
+
+    def test_a_perfect_correlation_has_no_interval_to_report(self):
+        x = pd.Series([1.0, 2.0, 3.0, 4.0, 5.0])
+
+        r, low, high = utils.correlation_interval(x, x)
+
+        assert r == pytest.approx(1.0)
+        assert pd.isna(low) and pd.isna(high)
+
+
 class TestVarianceShares:
     """A within estimate is only as good as the variance it is left with."""
 
