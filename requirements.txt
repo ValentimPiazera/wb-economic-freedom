@@ -1,7 +1,6 @@
 pandas>=2.0
 matplotlib>=3.7
-plotly>=6.7
-kaleido>=1.1
+plotly>=5.15
 adjustText>=1.0
 pycountry_convert>=0.7
 jupyter>=1.0
