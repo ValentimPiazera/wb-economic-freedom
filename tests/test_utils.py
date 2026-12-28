@@ -265,6 +265,103 @@ class TestPeriodChange:
             utils.period_change(panel, ["score"], 1999, 2004)
 
 
+class TestVarianceShares:
+    """A within estimate is only as good as the variance it is left with."""
+
+    def test_a_column_that_only_differs_between_countries_has_no_within(self):
+        df = pd.DataFrame(
+            {
+                "Country Name": ["A", "A", "B", "B"],
+                "Year": [2001, 2002, 2001, 2002],
+                "fixed": [10.0, 10.0, 20.0, 20.0],
+            }
+        )
+
+        result = utils.variance_shares(df, ["fixed"])
+
+        assert result.loc["fixed", "within country"] == pytest.approx(0.0)
+
+    def test_a_column_that_only_moves_within_countries_keeps_its_variance(
+        self,
+    ):
+        df = pd.DataFrame(
+            {
+                "Country Name": ["A", "A", "B", "B"],
+                "Year": [2001, 2002, 2001, 2002],
+                "swings": [1.0, -1.0, -1.0, 1.0],
+            }
+        )
+
+        result = utils.variance_shares(df, ["swings"])
+
+        assert result.loc["swings", "within country"] == pytest.approx(1.0)
+
+    def test_removing_year_means_never_leaves_more_than_removing_country(
+        self, panel
+    ):
+        result = utils.variance_shares(panel, ["score", "outcome"])
+
+        assert (
+            result["within country and year"] <= result["within country"]
+        ).all()
+
+    def test_skips_a_column_with_no_usable_rows(self, panel):
+        panel["empty"] = None
+
+        result = utils.variance_shares(panel, ["score", "empty"])
+
+        assert result.index.tolist() == ["score"]
+
+
+class TestHorizonChanges:
+    """One year is the noisiest possible window on a slow-moving index."""
+
+    @pytest.fixture
+    def drifting(self):
+        """Three countries growing at their own pace, measured with noise.
+
+        `y` rises at a rate that differs by country, and `x` is `y` plus an
+        alternating error far larger than one year of growth. Over one year
+        the error swamps the signal; over ten it cancels and the underlying
+        relationship is exact. That is the shape attenuation produces.
+        """
+        rows = []
+        for country, rate in (("A", 0.5), ("B", 1.0), ("C", 2.0)):
+            for offset, year in enumerate(range(2001, 2013)):
+                level = rate * offset
+                rows.append(
+                    {
+                        "Country Name": country,
+                        "Year": year,
+                        "x": level + (6.0 if year % 2 else -6.0),
+                        "y": level,
+                    }
+                )
+        return pd.DataFrame(rows)
+
+    def test_a_longer_horizon_recovers_the_slope_the_wobble_hides(
+        self, drifting
+    ):
+        result = utils.horizon_changes(drifting, "x", "y", [1, 10])
+
+        assert result.loc[1, "correlation"] < result.loc[10, "correlation"]
+
+    def test_reports_one_row_per_requested_horizon(self, drifting):
+        result = utils.horizon_changes(drifting, "x", "y", [1, 3, 5])
+
+        assert result.index.tolist() == [1, 3, 5]
+
+    def test_a_wider_gap_leaves_fewer_pairs(self, drifting):
+        result = utils.horizon_changes(drifting, "x", "y", [1, 10])
+
+        assert result.loc[1, "pairs"] > result.loc[10, "pairs"]
+
+    def test_skips_a_horizon_no_pair_of_years_can_span(self, drifting):
+        result = utils.horizon_changes(drifting, "x", "y", [5, 99])
+
+        assert result.index.tolist() == [5]
+
+
 class TestQuantileTransitions:
     """Mobility is measured against each year's own distribution."""
 

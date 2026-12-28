@@ -222,3 +222,86 @@ def quantile_transitions(
         pd.qcut(wide[start_year], bands, labels=labels),
         pd.qcut(wide[end_year], bands, labels=labels),
     )
+
+
+def variance_shares(df, columns, group="Country Name", year_column="Year"):
+    """Share of each column's variance that survives the demeaning.
+
+    A within-country correlation is computed on whatever is left once both
+    sets of means come out. Where that remainder is a small slice of the
+    total, the estimate rests on little real movement and on all of
+    whatever measurement error the column carries, so the slice belongs
+    beside the correlation rather than in a footnote.
+    """
+    rows = []
+    for column in columns:
+        panel = df[[group, year_column, column]].dropna()
+        if panel.empty:
+            continue
+
+        by_country = demean(panel, [column], group)
+        by_both = demean(by_country, [column], year_column)
+        total = panel[column].var()
+
+        rows.append(
+            {
+                "column": column,
+                "within country": by_country[column].var() / total,
+                "within country and year": by_both[column].var() / total,
+            }
+        )
+
+    return pd.DataFrame(rows).set_index("column")
+
+
+def horizon_changes(
+    df, x, y, horizons, group="Country Name", year_column="Year"
+):
+    """Slope and correlation of a change in x against a change in y.
+
+    The within-country estimate is a one-year change wearing a different
+    hat, and one year is where transitory error in a slow-moving index
+    weighs most heavily against real movement. Running the same comparison
+    over longer gaps separates the two readings: a relationship that is
+    genuinely absent stays flat as the gap widens, while one that is merely
+    swamped by noise grows, because the true movement grows and the error
+    does not.
+
+    Every pair of years the requested gap allows is used, so the rows are
+    overlapping samples and the count is country-pairs, not countries.
+    """
+    wide_x = df.pivot_table(index=group, columns=year_column, values=x)
+    wide_y = df.pivot_table(index=group, columns=year_column, values=y)
+    years = sorted(set(wide_x.columns) & set(wide_y.columns))
+
+    rows = []
+    for horizon in horizons:
+        spans = [
+            (start, start + horizon)
+            for start in years
+            if start + horizon in years
+        ]
+        changes = [
+            pd.DataFrame(
+                {
+                    "dx": wide_x[end] - wide_x[start],
+                    "dy": wide_y[end] - wide_y[start],
+                }
+            ).dropna()
+            for start, end in spans
+        ]
+        if not changes:
+            continue
+
+        stacked = pd.concat(changes)
+        rows.append(
+            {
+                "horizon": horizon,
+                "pairs": len(stacked),
+                "slope": stacked["dx"].cov(stacked["dy"])
+                / stacked["dx"].var(),
+                "correlation": stacked["dx"].corr(stacked["dy"]),
+            }
+        )
+
+    return pd.DataFrame(rows).set_index("horizon")
