@@ -166,6 +166,12 @@ def period_change(
     filled: a change needs both endpoints to mean anything, and carrying a
     one-sided country through would put it at the origin as if it had held
     still.
+
+    Raises for a column that is empty in either endpoint year, rather than
+    returning a frame without it. Coverage here is strongly year-dependent
+    (life expectancy has no 2025 values at all), so quietly dropping the
+    column would hand the caller a `KeyError` further downstream, pointing
+    at the column name when the problem is the year.
     """
     endpoints = df[df[year_column].isin([start_year, end_year])]
 
@@ -174,8 +180,16 @@ def period_change(
         wide = endpoints.pivot_table(
             index=group, columns=year_column, values=column
         )
-        if start_year in wide.columns and end_year in wide.columns:
-            changes[column] = wide[end_year] - wide[start_year]
+        empty = [
+            year for year in (start_year, end_year) if year not in wide.columns
+        ]
+        if empty:
+            raise ValueError(
+                f"{column!r} has no values in {empty}, so no change can be "
+                f"computed for it. Check coverage with "
+                f"`coverage_by_year` before asking for these years."
+            )
+        changes[column] = wide[end_year] - wide[start_year]
 
     return pd.DataFrame(changes).dropna()
 

@@ -248,6 +248,22 @@ class TestPeriodChange:
         assert "D" not in result.index
         assert sorted(result.index) == ["A", "B", "C"]
 
+    def test_raises_for_a_column_empty_in_an_endpoint_year(self, panel):
+        panel.loc[panel["Year"] == 2004, "outcome"] = None
+
+        with pytest.raises(ValueError, match="no values in"):
+            utils.period_change(panel, ["score", "outcome"], 2001, 2004)
+
+    def test_names_the_year_rather_than_only_the_column(self, panel):
+        panel.loc[panel["Year"] == 2004, "outcome"] = None
+
+        with pytest.raises(ValueError, match="2004"):
+            utils.period_change(panel, ["score", "outcome"], 2001, 2004)
+
+    def test_raises_for_a_year_absent_from_the_frame_entirely(self, panel):
+        with pytest.raises(ValueError, match="1999"):
+            utils.period_change(panel, ["score"], 1999, 2004)
+
 
 class TestQuantileTransitions:
     """Mobility is measured against each year's own distribution."""
